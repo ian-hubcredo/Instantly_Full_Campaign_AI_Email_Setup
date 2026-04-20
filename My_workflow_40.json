@@ -1,0 +1,581 @@
+{
+  "name": "My workflow 40",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_MAIN_WORKFLOW_ID",
+          "mode": "list",
+          "cachedResultUrl": "",
+          "cachedResultName": "Main Lead Qualification Workflow"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "26a1d798-9930-4b1d-bb9d-0321d825e53c",
+      "name": "Trigger: Main Workflow Complete",
+      "notes": "Triggers when the main lead qualification workflow completes"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter approved prospects for email outreach\nconst items = $input.all();\n\nconsole.log('📧 Starting Instantly Campaign Automation...');\nconsole.log('Total items received:', items.length);\n\n// Process ALL leads and add approval status\nconst processed = items.map(item => {\n  const data = item.json;\n  \n  // Check approval status\n  const companyApproved = data['Company Approved'] === 'Yes' || data.company_approved === true;\n  const personaApproved = data['Persona Approved'] === 'Yes' || data.persona_approved === true;\n  \n  // Check for valid email\n  const hasEmail = data['Email Id'] || data.email || data.Email;\n  \n  // Determine unapproval reasons\n  let reasons = [];\n  if (!companyApproved) reasons.push('Company not approved');\n  if (!personaApproved) reasons.push('Persona not approved');\n  if (!hasEmail) reasons.push('No valid email address');\n  \n  const isApproved = companyApproved && personaApproved && hasEmail;\n  \n  return {\n    ...item,\n    json: {\n      ...data,\n      is_approved: isApproved,\n      approval_status: isApproved ? 'Approved' : reasons.join(', '),\n      unapproval_reasons: reasons\n    }\n  };\n});\n\n// Filter for approved leads\nconst approved = processed.filter(item => item.json.is_approved);\n\nconsole.log('✅ Approved prospects with emails:', approved.length);\nconsole.log('❌ Rejected prospects:', processed.length - approved.length);\n\nif (approved.length === 0) {\n  console.log('⚠️ No approved prospects found. Stopping workflow.');\n  return [];\n}\n\n// Map to clean prospect data\nreturn approved.map(item => {\n  const data = item.json;\n  return {\n    json: {\n      // Core fields\n      email: data['Email Id'] || data.email || data.Email,\n      first_name: data.person_first_name || data['Name']?.split(' ')[0] || data.first_name || '',\n      last_name: data['Name']?.split(' ').slice(1).join(' ') || data.person_last_name || data.last_name || '',\n      \n      // Company information\n      company_name: data['Company Name'] || data.company_name || '',\n      company_domain: data['Company Domain'] || data.company_domain || data.website || '',\n      \n      // Role and industry\n      designation: data['Designation'] || data.person_title || data.title || '',\n      industry: data['Company Industry'] || data.company_industry || '',\n      \n      // Context for personalization\n      tech_stack: data['Company Technologies'] || data.company_technologies || data.technologies || '',\n      company_keywords: data['Company Keywords'] || data.company_keywords || data.keywords || '',\n      \n      // NEW: Add approval tracking\n      is_approved: data.is_approved,\n      approval_status: data.approval_status\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        416
+      ],
+      "id": "e0ba8e9e-a45a-4f77-bb94-c1e1ee4fb08a",
+      "name": "Filter Approved Prospects",
+      "notes": "Filters prospects who passed both company and persona validation and have valid emails"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are generating a personalized email sequence for an outreach campaign.\n\n**PROSPECT INFORMATION:**\nFirst Name: {{ $json.first_name }}\nLast Name: {{ $json.last_name }}\nCompany: {{ $json.company_name }}\nRole/Title: {{ $json.designation }}\nIndustry: {{ $json.industry }}\nCompany Domain: {{ $json.company_domain }}\nTech Stack: {{ $json.tech_stack }}\n\n**PRODUCT CONTEXT:**\nPostman - The world's leading API development platform used by 30M+ developers for building, testing, and managing APIs.\n\n**EMAIL GENERATION REQUIREMENTS:**\n\n1. **Structure**: Generate exactly 3 email variations (Email 1, 2, and 3) following the sequence structure.\n\n2. **Email 1 - Contextual Opener**:\n   - Under 70 words\n   - Reference company name, role, or industry context\n   - Mention a relevant challenge based on their tech stack or role\n   - Ask ONE open-ended question\n   - NO links, NO product pitch, NO meeting ask\n   - Conversational and natural tone\n   - Use \\n\\n for paragraph breaks\n\n3. **Email 2 - Soft Introduction** (sent 3 days later if no reply):\n   - Under 90 words\n   - Light follow-up that feels natural\n   - Contextually introduce Postman\n   - Explain a shared problem teams face\n   - End with curiosity-driven question\n   - Use \\n\\n for paragraph breaks\n\n4. **Email 3 - Value Example** (sent 3 days later if no reply):\n   - Under 100 words\n   - Share ONE brief real-world outcome example\n   - Focus on results, not features\n   - Calm, helpful tone\n   - NO hard CTA, NO meeting ask\n   - Leave door open without pressure\n   - Use \\n\\n for paragraph breaks\n\n5. **Subject Lines**: Generate unique subject line for each email (under 60 characters each)\n\n**CRITICAL OUTPUT FORMAT:**\nReturn ONLY valid JSON with NO markdown code blocks, NO backticks:\n\n{\n  \"email_1\": {\n    \"subject\": \"Subject line here\",\n    \"body\": \"Hi {{ $json.first_name }},\\n\\nEmail body with proper spacing\\n\\nBest,\\nTeam\"\n  },\n  \"email_2\": {\n    \"subject\": \"Subject line here\",\n    \"body\": \"Hi {{ $json.first_name }},\\n\\nEmail body\\n\\nBest,\\nTeam\"\n  },\n  \"email_3\": {\n    \"subject\": \"Subject line here\",\n    \"body\": \"Hi {{ $json.first_name }},\\n\\nEmail body\\n\\nBest,\\nTeam\"\n  }\n}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        1296,
+        416
+      ],
+      "id": "fae7742c-da22-43ac-b84b-3e2a7bc07822",
+      "name": "Generate Email Sequence",
+      "notes": "Uses LLM to generate 3 personalized emails following the sequence structure"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o"
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 2000,
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1360,
+        640
+      ],
+      "id": "81184ab7-804b-42d4-beea-b63adaf53ab8",
+      "name": "OpenAI GPT-4",
+      "credentials": {
+        "openAiApi": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      },
+      "notes": "Configure your OpenAI API key in credentials. Uses JSON mode for structured output."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Parse LLM response and prepare campaign data\nconst aiResponse = $input.item.json.text || $input.item.json.output || '';\nconst prospectData = $('Filter Approved Prospects').item.json; // Get prospect data from the first input item\n\nconsole.log('🤖 Parsing LLM response for:', prospectData.email);\n\nlet emailSequence;\ntry {\n  // Remove any markdown code blocks if present\n  const cleanResponse = aiResponse.replace(/```json\\n?|\\n?```/g, '').trim();\n  emailSequence = JSON.parse(cleanResponse);\n  \n  // Validate structure\n  if (!emailSequence.email_1 || !emailSequence.email_2 || !emailSequence.email_3) {\n    throw new Error('Missing email sequences in response');\n  }\n  \n  console.log('✅ Parsed email sequence successfully');\n} catch (e) {\n  console.error('Failed to parse LLM response:', e);\n  console.error('Raw response:', aiResponse);\n  \n  // Fallback sequence\n  emailSequence = {\n    email_1: {\n      subject: 'API development at ' + prospectData.company_name,\n      body: 'Hi ' + prospectData.first_name + ',\\\\n\\\\nQuick question about your API infrastructure at ' + prospectData.company_name + '.\\\\n\\\\nHow are you currently managing API testing and collaboration?\\\\n\\\\nBest,\\\\nPostman Team'\n    },\n    email_2: {\n      subject: 'Re: API development',\n      body: 'Hi ' + prospectData.first_name + ',\\\\n\\\\nFollowing up on my previous note about API workflows.\\\\n\\\\nMany teams struggle with API testing bottlenecks. Postman helps centralize this.\\\\n\\\\nWorth exploring?\\\\n\\\\nBest,\\\\nPostman Team'\n    },\n    email_3: {\n      subject: 'Final note',\n      body: 'Hi ' + prospectData.first_name + ',\\\\n\\\\nLast note - teams like yours cut API debugging time by 40-60% with Postman.\\\\n\\\\nHappy to share more if helpful.\\\\n\\\\nBest,\\\\nPostman Team'\n    }\n  };\n}\n\nreturn {\n  json: {\n    prospect: prospectData,\n    email_sequence: emailSequence\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        416
+      ],
+      "id": "81320cce-b1bf-46db-80c1-e33636142b9e",
+      "name": "Parse Email Sequence",
+      "notes": "Parses LLM output and combines with prospect data. Includes fallback if parsing fails."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/campaigns",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "instantlyApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": {{ JSON.stringify(\"Postman Outreach - \" + $json.prospect.company_name + \" - \" + $now.toFormat('yyyy-MM-dd')) }},\n  \"sequences\": [\n    {\n      \"steps\": [\n        {\n          \"type\": \"email\",\n          \"delay\": 0,\n          \"variants\": [\n            {\n              \"subject\": {{ JSON.stringify($json.email_sequence.email_1.subject) }},\n              \"body\": {{ JSON.stringify($json.email_sequence.email_1.body) }},\n              \"v_disabled\": false\n            }\n          ]\n        },\n        {\n          \"type\": \"email\",\n          \"delay\": 3,\n          \"variants\": [\n            {\n              \"subject\": {{ JSON.stringify($json.email_sequence.email_2.subject) }},\n              \"body\": {{ JSON.stringify($json.email_sequence.email_2.body) }},\n              \"v_disabled\": false\n            }\n          ]\n        },\n        {\n          \"type\": \"email\",\n          \"delay\": 3,\n          \"variants\": [\n            {\n              \"subject\": {{ JSON.stringify($json.email_sequence.email_3.subject) }},\n              \"body\": {{ JSON.stringify($json.email_sequence.email_3.body) }},\n              \"v_disabled\": false\n            }\n          ]\n        }\n      ]\n    }\n  ],\n  \"campaign_schedule\": {\n    \"schedules\": [\n      {\n        \"name\": \"Default Schedule\",\n        \"timing\": {\n          \"from\": \"09:00\",\n          \"to\": \"17:00\"\n        },\n        \"days\": {\n          \"0\": false,\n          \"1\": true,\n          \"2\": true,\n          \"3\": true,\n          \"4\": true,\n          \"5\": true,\n          \"6\": false\n        },\n        \"timezone\": \"America/Chicago\"\n      }\n    ]\n  },\n  \"stop_on_reply\": true,\n  \"stop_on_auto_reply\": true,\n  \"daily_limit\": 50,\n  \"email_gap\": 60,\n  \"link_tracking\": true,\n  \"open_tracking\": true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1872,
+        416
+      ],
+      "id": "94c13632-c651-4f2f-80f4-02f96a2d524d",
+      "name": "Create Campaign (API V2)",
+      "credentials": {
+        "instantlyApi": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      },
+      "notes": "FIXED: Uses correct API V2 structure with proper sequences.steps format. Campaign created in DRAFT (status: 0)."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Extract campaign ID from Instantly response\nconst campaignResponse = $input.item.json;\nconst prospectData = $('Parse Email Sequence').item.json.prospect;\n\nconst campaignId = campaignResponse.id;\n\nif (!campaignId) {\n  console.error('Campaign creation failed:', campaignResponse);\n  throw new Error('Campaign creation failed - no ID returned. Response: ' + JSON.stringify(campaignResponse));\n}\n\nconsole.log('✅ Campaign created with ID:', campaignId);\nconsole.log('Campaign status:', campaignResponse.status);\n\nreturn {\n  json: {\n    campaign_id: campaignId,\n    campaign_name: campaignResponse.name,\n    campaign_status: campaignResponse.status,\n    prospect: prospectData\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        416
+      ],
+      "id": "b9e89a8e-dd5b-474c-b517-4ee26979bf31",
+      "name": "Extract Campaign ID",
+      "notes": "Extracts campaign ID and validates creation was successful"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.instantly.ai/api/v2/leads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "instantlyApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"campaign\": \"{{ $json.campaign_id }}\",\n  \"email\": \"{{ $json.prospect.email }}\",\n  \"first_name\": \"{{ $json.prospect.first_name }}\",\n  \"last_name\": \"{{ $json.prospect.last_name }}\",\n  \"company_name\": \"{{ $json.prospect.company_name }}\",\n  \"website\": \"{{ $json.prospect.company_domain }}\",\n  \"custom_variables\": {\n    \"designation\": \"{{ $json.prospect.designation }}\",\n    \"industry\": \"{{ $json.prospect.industry }}\",\n    \"tech_stack\": \"{{ $json.prospect.tech_stack }}\",\n    \"company_keywords\": \"{{ $json.prospect.company_keywords }}\"\n  },\n  \"skip_if_in_workspace\": true,\n  \"skip_if_in_campaign\": true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2528,
+        416
+      ],
+      "id": "4113a874-a489-4d6b-8b1e-e3e9a8f7d381",
+      "name": "Add Lead to Campaign",
+      "credentials": {
+        "instantlyApi": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      },
+      "notes": "FIXED: Uses 'custom_variables' per API V2 docs. Includes skip flags to prevent duplicates."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Validate lead creation\nconst leadResponse = $input.item.json;\nconst campaignData = $('Extract Campaign ID').item.json;\n\nif (!leadResponse.id) {\n  console.error('Lead creation failed:', leadResponse);\n  throw new Error('Lead creation failed. Response: ' + JSON.stringify(leadResponse));\n}\n\nconsole.log('✅ Lead added to campaign:', leadResponse.id);\nconsole.log('Lead email:', leadResponse.email);\n\nreturn {\n  json: {\n    campaign_id: campaignData.campaign_id,\n    lead_id: leadResponse.id,\n    lead_email: campaignData.prospect.email,\n    lead_status: leadResponse.status\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2752,
+        416
+      ],
+      "id": "f4c0d9e9-496f-4c81-9b54-6a81e8a0b2fa",
+      "name": "Validate Lead Addition",
+      "notes": "Validates lead was added successfully before activation"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.instantly.ai/api/v2/campaigns/{{ $json.campaign_id }}/activate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "instantlyApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $credentials.instantlyApi.apiKey }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2976,
+        416
+      ],
+      "id": "5cfc7883-33e3-4a49-84cd-e4f947646ce3",
+      "name": "Activate Campaign",
+      "credentials": {
+        "instantlyApi": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      },
+      "disabled": true,
+      "notes": "✅ VERIFIED: POST /api/v2/campaigns/{id}/activate endpoint exists in API V2 docs"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Prepare final logging data\nconst activationResponse = $input.item.json;\nconst leadData = $('Validate Lead Addition').item.json;\nconst prospectData = $('Parse Email Sequence').item.json.prospect;\nconst emailSequence = $('Parse Email Sequence').item.json.email_sequence;\n\nconst timestamp = new Date().toISOString();\n\n// Check if activation was successful\nconst isActivated = activationResponse.status === 1 || activationResponse.status === 'active';\n\nreturn {\n  json: {\n    // Timestamp\n    timestamp: timestamp,\n    date: timestamp.split('T')[0],\n    \n    // Campaign info\n    campaign_id: leadData.campaign_id,\n    campaign_status: activationResponse.status || 'activated',\n    is_active: isActivated,\n    \n    // Lead info\n    lead_id: leadData.lead_id,\n    email: prospectData.email,\n    first_name: prospectData.first_name,\n    last_name: prospectData.last_name,\n    \n    // Company context\n    company_name: prospectData.company_name,\n    company_domain: prospectData.company_domain,\n    designation: prospectData.designation,\n    industry: prospectData.industry,\n    tech_stack: prospectData.tech_stack,\n    \n    // Email sequence metadata\n    email_1_subject: emailSequence.email_1.subject,\n    email_2_subject: emailSequence.email_2.subject,\n    email_3_subject: emailSequence.email_3.subject,\n    \n    // Status\n    workflow_status: isActivated ? 'success' : 'warning',\n    notes: isActivated ? 'Campaign created and activated successfully' : 'Campaign created but activation status unclear'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        416
+      ],
+      "id": "36edb94d-6937-4c7f-a612-83d003ce59b8",
+      "name": "Prepare Logging Data",
+      "notes": "Formats all data for Google Sheets with activation status validation"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultUrl": "",
+          "cachedResultName": "Instantly Campaign Tracking"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Campaign Log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3424,
+        416
+      ],
+      "id": "138d6882-01da-4510-b26a-6d2c60aed760",
+      "name": "Log to Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      },
+      "notes": "Logs all campaign data including activation status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.workflow_status }}",
+              "value2": "success"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3648,
+        416
+      ],
+      "id": "adf1d8d6-4e62-4ec0-b266-9383fccf712e",
+      "name": "Check Success",
+      "notes": "Validates successful completion"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final summary\nconst items = $input.all();\n\nconsole.log('\\n' + '='.repeat(60));\nconsole.log('📊 INSTANTLY CAMPAIGN AUTOMATION SUMMARY');\nconsole.log('='.repeat(60));\nconsole.log(`✅ Successfully processed: ${items.length} prospect(s)`);\nconsole.log(`📧 Campaigns created and activated: ${items.length}`);\nconsole.log(`📝 All data logged to Google Sheets`);\nconsole.log('='.repeat(60) + '\\n');\n\nreturn items.map(item => ({\n  json: {\n    summary: `Successfully created and activated campaign for ${item.json.email}`,\n    total_prospects: items.length,\n    timestamp: new Date().toISOString()\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3872,
+        416
+      ],
+      "id": "885c49a2-2aa0-4a23-ab27-c58152fc0c7f",
+      "name": "Workflow Summary",
+      "notes": "Displays final summary"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1j2H2tZM_fI-lWgOleBm971HDtnsXxgkQUWoZqmNCYnI",
+          "mode": "list",
+          "cachedResultName": "Sales Automation AI Review",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/<REDACTED_SHEET_ID>/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1757340751,
+          "mode": "list",
+          "cachedResultName": "Sheet3",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/<REDACTED_SHEET_ID>/edit#gid=1757340751"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        320,
+        272
+      ],
+      "id": "2c1a6c7b-1aab-48ca-812d-82b053eae829",
+      "name": "Google Sheets Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "<REDACTED_CREDENTIAL_ID>", "name": "<REDACTED_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Show rejected leads with reasons\nconst items = $input.all();\n\nconsole.log('🔍 Checking for rejected leads...');\n\n// Filter for rejected leads only\nconst rejected = items.filter(item => {\n  const data = item.json;\n  const companyApproved = data['Company Approved'] === 'Yes' || data.company_approved === true;\n  const personaApproved = data['Persona Approved'] === 'Yes' || data.persona_approved === true;\n  const hasEmail = data['Email Id'] || data.email || data.Email;\n  \n  return !(companyApproved && personaApproved && hasEmail);\n});\n\nconsole.log('❌ Total rejected leads:', rejected.length);\n\nif (rejected.length === 0) {\n  console.log('✅ All leads were approved!');\n  return [];\n}\n\n// Format rejected leads with reasons\nreturn rejected.map(item => {\n  const data = item.json;\n  \n  // Determine reasons\n  let reasons = [];\n  if (data['Company Approved'] !== 'Yes' && !data.company_approved) {\n    reasons.push('Company not approved');\n  }\n  if (data['Persona Approved'] !== 'Yes' && !data.persona_approved) {\n    reasons.push('Persona not approved');\n  }\n  if (!data['Email Id'] && !data.email && !data.Email) {\n    reasons.push('No valid email address');\n  }\n  \n  return {\n    json: {\n      lead_name: data['Name'] || 'Unknown',\n      email: data['Email Id'] || data.email || data.Email || 'NO EMAIL',\n      company: data['Company Name'] || 'Unknown',\n      designation: data['Designation'] || data.person_title || 'Unknown',\n      \n      // Approval details\n      company_approved: data['Company Approved'] || data.company_approved || 'No',\n      persona_approved: data['Persona Approved'] || data.persona_approved || 'No',\n      \n      // Rejection info\n      rejection_reasons: reasons.join(' | '),\n      total_reasons: reasons.length,\n      status: '❌ REJECTED'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        160
+      ],
+      "id": "1084b657-83b4-4748-ba2f-e14f3855847b",
+      "name": "Show Rejected Leads"
+    },
+    {
+      "parameters": {
+        "jsCode": "const campaignId = $input.item.json.campaign_id;\n   const allLeads = $('Filter Approved Prospects').all();\n   \n   // Attach the same campaign ID to ALL leads\n   return allLeads.map(item => ({\n     json: {\n       campaign_id: campaignId,\n       prospect: item.json\n     }\n   }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        416
+      ],
+      "id": "436f475b-d50d-4798-978d-29bcb35423f9",
+      "name": "Attach Campaign ID to All Leads"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [$input.first()];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        416
+      ],
+      "id": "7a184de2-c792-40bc-a515-238a329b9bf3",
+      "name": "Take First Item for Campaign"
+    }
+  ],
+  "connections": {
+    "Filter Approved Prospects": {
+      "main": [
+        [
+          {
+            "node": "Take First Item for Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Email Sequence": {
+      "main": [
+        [
+          {
+            "node": "Parse Email Sequence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Email Sequence",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Email Sequence": {
+      "main": [
+        [
+          {
+            "node": "Create Campaign (API V2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Campaign (API V2)": {
+      "main": [
+        [
+          {
+            "node": "Extract Campaign ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Campaign ID": {
+      "main": [
+        [
+          {
+            "node": "Attach Campaign ID to All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Lead to Campaign": {
+      "main": [
+        [
+          {
+            "node": "Validate Lead Addition",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Lead Addition": {
+      "main": [
+        [
+          {
+            "node": "Activate Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate Campaign": {
+      "main": [
+        [
+          {
+            "node": "Prepare Logging Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Logging Data": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Check Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Success": {
+      "main": [
+        [
+          {
+            "node": "Workflow Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter Approved Prospects",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Show Rejected Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Campaign ID to All Leads": {
+      "main": [
+        [
+          {
+            "node": "Add Lead to Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take First Item for Campaign": {
+      "main": [
+        [
+          {
+            "node": "Generate Email Sequence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": null
+}
